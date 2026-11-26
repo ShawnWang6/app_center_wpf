@@ -209,6 +209,11 @@ Source: ".\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 ; Source: ".\publish\\appsetting.json"; DestDir: "{app}"; Flags: onlyifdoesntexist
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
 
+[UninstallDelete]
+Type: files; Name: "{app}\*.dll"
+Type: files; Name: "{app}\*.exe"
+Type: filesandordirs; Name: "{app}\runtimes"
+
 [Icons]
 Name: "{autoprograms}\珠海正冠科技\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}" ; IconFilename: "{app}\app.ico"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\app.ico"; Tasks: desktopicon
