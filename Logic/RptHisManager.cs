@@ -52,7 +52,7 @@ namespace CtrlCenter.Logic
         {
             if (switchRpts.Count < 1)
             {
-                return (false, "至少需要3个报表文件", null);
+                return (false, "至少需要1个报表文件", null);
             }
             var switchNo = switchRpts.Values.FirstOrDefault().SwitchNo;
             var switchReport = Util.BuildSwitchHisEntity(switchRpts, switchNo);

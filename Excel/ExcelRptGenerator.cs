@@ -56,7 +56,8 @@ namespace CtrlCenter.Excel
                                    string templatePath,
                                    string outputPath,
                                    IDictionary<AppType, RptFile> rpts,
-                                   ExcelCfgModel cfg = null)
+                                   ExcelCfgModel cfg = null,
+                                   bool showWaitCursor = true)
         {
             if(cfg == null) cfg = new ExcelCfgModel();
             string errMsg = string.Empty;
@@ -129,7 +130,10 @@ namespace CtrlCenter.Excel
                 replaces[RptPlaceholder.SwitchModel] = atRptModel.RptCfg.SwitchModel;
             }            
             
-            Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+            if (showWaitCursor)
+            {
+                Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+            }
             using var workbook = new XLWorkbook(templatePath);
             try
             {
@@ -254,10 +258,9 @@ namespace CtrlCenter.Excel
                 }
                 // 假设你有一个名为 ws 的工作表 (IXLWorksheet)
                 // 在页脚的正中位置添加 "第 n/m 页" 的格式
-                sheet.PageSetup.Footer.Center.AddText("第", XLHFOccurrence.AllPages);
-                sheet.PageSetup.Footer.Center.AddText(XLHFPredefinedText.PageNumber, XLHFOccurrence.AllPages);
-                sheet.PageSetup.Footer.Center.AddText("/", XLHFOccurrence.AllPages);
-                sheet.PageSetup.Footer.Center.AddText(XLHFPredefinedText.NumberOfPages, XLHFOccurrence.AllPages);
+                //sheet.PageSetup.Footer.Left.AddText("  试验结论:_____________", XLHFOccurrence.AllPages);
+                sheet.PageSetup.Footer.Center.AddText("第&P/&N", XLHFOccurrence.AllPages);
+                //sheet.PageSetup.Footer.Right.AddText("试验员:_____________", XLHFOccurrence.AllPages);
                 workbook.SaveAs(outputPath);
             }
             catch(Exception ex)
@@ -266,7 +269,10 @@ namespace CtrlCenter.Excel
             }
             finally
             {
-                Mouse.OverrideCursor = null;
+                if (showWaitCursor)
+                {
+                    Mouse.OverrideCursor = null;
+                }
             }
             return errMsg;
         }

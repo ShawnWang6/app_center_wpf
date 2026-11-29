@@ -19,6 +19,7 @@ using System.Management;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -36,6 +37,8 @@ namespace CtrlCenter.ViewModel
         private readonly ManagementEventWatcher _appWatcher;        
         private readonly RptHisManager _rptHisManager;
         private readonly AppSetting _appSetting;
+        private readonly object _mergedRptGenerationLock = new object();
+        private readonly Dictionary<long, Task> _mergedRptGenerationTasks = new Dictionary<long, Task>();
         public readonly bool _hasXlsAssociatedApp = Util.HasAssociatedApp(".xlsx");
         private readonly string ExcelRptTemplate = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "template.xlsx");
         private readonly string Version = FileVersionInfo.GetVersionInfo(Assembly.GetExecutingAssembly().Location).FileVersion;       
@@ -100,7 +103,7 @@ namespace CtrlCenter.ViewModel
         private IList<RptHisViewModel> _selectedRptHis { get; set; } = new  List<RptHisViewModel>();
 
         public bool CanOpendMergedRpt { get; set; }
-        public bool CanExportMergedRpt { get; set; }
+        public bool CanOpendMergedFolder { get; set; } = true;
         public IList<RptHisViewModel> SelectedRptHis
         {
             get => _selectedRptHis;
@@ -110,9 +113,7 @@ namespace CtrlCenter.ViewModel
                 {
                     _selectedRptHis = value;
                     CanOpendMergedRpt = _selectedRptHis.Count == 1;
-                    CanExportMergedRpt = _selectedRptHis.Count >= 1;
                     OnPropertyChanged(nameof(CanOpendMergedRpt));
-                    OnPropertyChanged(nameof(CanExportMergedRpt));
                 }
             }
         }
@@ -126,7 +127,7 @@ namespace CtrlCenter.ViewModel
         public ICommand PreviewMergedRptCommand { get; }
         public ICommand RefreshRptCommand { get; }
         public ICommand OpenMergedRptCommand { get; }
-        public ICommand ExportMergedRptCommand { get; }
+        public ICommand OpenMergedRptFolderCommand { get; }
         public bool CanMergeRpt => RptFiles.Count >= 1;
         public bool CanPreviewMergedRpt => RptFiles.Count >=1;
         private AppModel[] InitApps()
@@ -477,7 +478,6 @@ namespace CtrlCenter.ViewModel
             {
                 RptHis.Add(new RptHisViewModel(entity));
             }
-
             ToggleTopmostCommand = new RelayCommand<MainViewModel> (ExecuteToggleTopmost);
             AppSettingCommand = new RelayCommand<MainViewModel>(ExecuteAppSetting);
             SimAppRptCommand = new RelayCommand<MainViewModel>(ExecuteSimAppRpt);            
@@ -489,7 +489,7 @@ namespace CtrlCenter.ViewModel
             RefreshRptCommand = new RelayCommand<ObservableCollection<RptFileViewModel>>(ExecuteRefreshRptCommand);
 
             OpenMergedRptCommand = new RelayCommand<ObservableCollection<RptHisViewModel>>(ExecuteOpenMergedRpt);
-            ExportMergedRptCommand = new RelayCommand<ObservableCollection<RptHisViewModel>>(ExecuteExportMergedRpt);
+            OpenMergedRptFolderCommand = new RelayCommand<ObservableCollection<RptHisViewModel>>(ExecuteOpenMergedRptFolder);
         }
         private void ExecuteToggleTopmost(MainViewModel myself)
         {
@@ -534,6 +534,8 @@ namespace CtrlCenter.ViewModel
             var (ok, err, entity) = _rptHisManager.SaveRptfiles(_rptFileManager.SwitchFiles);
             if (ok)
             {
+                GenerateMergedRptInBackground(entity);
+
                 //更新UI合并历史
                 RptHis.Add(new RptHisViewModel(entity));
 
@@ -548,6 +550,85 @@ namespace CtrlCenter.ViewModel
             }
             System.Windows.MessageBox.Show($"合并报表: {(ok ? "成功" : $"失败:{err}")}");
         }
+
+        private void GenerateMergedRptInBackground(SwitchHisEntity entity)
+        {
+            Task generationTask;
+            lock (_mergedRptGenerationLock)
+            {
+                if (_mergedRptGenerationTasks.TryGetValue(entity.Id, out var existingTask)
+                    && !existingTask.IsCompleted)
+                {
+                    return;
+                }
+
+                generationTask = Task.Run(() => GenerateMergedRpt(entity));
+                _mergedRptGenerationTasks[entity.Id] = generationTask;
+            }
+
+            _ = generationTask.ContinueWith(completedTask =>
+            {
+                lock (_mergedRptGenerationLock)
+                {
+                    if (_mergedRptGenerationTasks.TryGetValue(entity.Id, out var registeredTask)
+                        && ReferenceEquals(registeredTask, completedTask))
+                    {
+                        _mergedRptGenerationTasks.Remove(entity.Id);
+                    }
+                }
+            }, TaskScheduler.Default);
+        }
+
+        private void GenerateMergedRpt(SwitchHisEntity entity)
+        {
+            try
+            {
+                var rptHis = new RptHisViewModel(entity);
+                var rpts = Util.ParseRptHisJson(entity.RptJson);
+                var printFile = GenPrintXlsFile(rptHis);
+                var errMsg = ExcelRptGenerator.GenerateReport(
+                    _appSetting, ExcelRptTemplate, printFile, rpts, showWaitCursor: false);
+                if (!string.IsNullOrEmpty(errMsg))
+                {
+                    Log.Error($"后台生成历史报表[{entity.Id}]失败: {errMsg}");
+                    return;
+                }
+
+                var saveError = _switchHisRepos.SetExcel(entity.Id, File.ReadAllBytes(printFile));
+                if (!string.IsNullOrEmpty(saveError))
+                {
+                    Log.Error($"缓存历史报表[{entity.Id}]失败: {saveError}");
+                    return;
+                }
+
+                Log.Information($"后台生成历史报表[{entity.Id}]成功: {printFile}");
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, $"后台生成历史报表[{entity.Id}]异常");
+            }
+        }
+
+        private bool IsMergedRptGenerating(long hisId)
+        {
+            lock (_mergedRptGenerationLock)
+            {
+                return _mergedRptGenerationTasks.TryGetValue(hisId, out var task)
+                    && !task.IsCompleted;
+            }
+        }
+
+        public bool HasRunningMergedRptGeneration
+        {
+            get
+            {
+                lock (_mergedRptGenerationLock)
+                {
+                    return _mergedRptGenerationTasks.Values.Any(task => !task.IsCompleted);
+                }
+            }
+        }
+
         string TryOpenRptXls(string fileName)
         {
             try
@@ -592,16 +673,27 @@ namespace CtrlCenter.ViewModel
             }
         }
 
-        string _tmpFold;
         string _previewFolder;
-        string GenPrintXlsFile(long hisId)
+        readonly string _tmpFold = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "his");
+        string GenPrintXlsFile(RptHisViewModel rptHis)
         {
-            if(string.IsNullOrEmpty(_tmpFold) || !Directory.Exists(_tmpFold))
+            if (!Directory.Exists(_tmpFold)) Directory.CreateDirectory(_tmpFold);
+
+            var nameFormat = _appSetting?.ExcelNameFormat?.FileNameFormat;
+            if (string.IsNullOrWhiteSpace(nameFormat))
             {
-                _tmpFold = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "his");
-                if (!Directory.Exists(_tmpFold)) Directory.CreateDirectory(_tmpFold);
+                nameFormat = "{SwitchNo}_{Time}_{id}";
             }
-            return Path.Combine(_tmpFold, $"{hisId}.xlsx");
+
+            var timeFormat = _appSetting?.ExcelNameFormat?.TimeFormat;
+            if (string.IsNullOrWhiteSpace(timeFormat))
+            {
+                timeFormat = "yyyyMMddHHmmss";
+            }
+
+            var fileName = Util.ExcelNameBuilder.Build(
+                nameFormat, rptHis.SwitchNo, rptHis.MaxTime, rptHis.Id, timeFormat);
+            return Path.Combine(_tmpFold, $"{fileName}.xlsx");
         }
         string GenPreviewXlsFile()
         {
@@ -615,98 +707,147 @@ namespace CtrlCenter.ViewModel
         private void ExecuteOpenMergedRpt(ObservableCollection<RptHisViewModel> rptHis)
         {            
             if (SelectedRptHis.Count != 1) return;
-            
-            var excelBytes = _switchHisRepos.GetExcel(SelectedRptHis[0].Model.Id);
-            if (excelBytes == null || excelBytes.Length == 0)
+
+            var selectedRpt = SelectedRptHis[0];
+            if (IsMergedRptGenerating(selectedRpt.Model.Id))
             {
-                var rpts = Util.ParseRptHisJson(SelectedRptHis[0].Model.RptJson);
-                var printFile = GenPrintXlsFile(SelectedRptHis[0].Model.Id);
-                var errMsg = ExcelRptGenerator.GenerateReport(_appSetting, ExcelRptTemplate, printFile, rpts);
-                if (!string.IsNullOrEmpty(errMsg))
+                System.Windows.MessageBox.Show("报表正在后台生成，请稍候再尝试打开。");
+                return;
+            }
+
+            if (!TryPrepareMergedRptFile(selectedRpt, out var printFile, out var error))
+            {
+                System.Windows.MessageBox.Show(error);
+                return;
+            }
+
+            if (!_hasXlsAssociatedApp)
+            {
+                System.Windows.MessageBox.Show($"报表文件已生成，未发现关联程序打开它(是否安装了Office或者WPS): \r\n报表文件:{printFile}");
+                return;
+            }
+
+            var errMsg = TryOpenRptXls(printFile);
+            if (!string.IsNullOrEmpty(errMsg))
+            {
+                var processIds = FileLockHelper.GetLockingProcessIds(printFile);
+                if (processIds.Count == 0)
                 {
-                    System.Windows.MessageBox.Show($"生成打表失败: {errMsg}");
+                    var msg = $"该文件未被任何进程占用，但是{errMsg}";
+                    Log.Error(msg);
+                    System.Windows.MessageBox.Show(msg);
+                    return;
+                }
+                try
+                {
+                    using (var proc = Process.GetProcessById((int)processIds[0]))
+                    {
+                        Log.Warning($"报表文件({printFile})被进程({proc.Id})占用，尝试激活它");
+                        WindowActivator.ActivateWindow(proc);
+                    }
+                }
+                catch(Exception ex)
+                {
+                    var msg = $"报表文件({printFile})未其他进程占用，未能操作该进程: {ex.Message}";
+                    Log.Warning(msg);
+                    System.Windows.MessageBox.Show(msg);
+                }
+                return;
+            }
+        }
+
+        private bool TryPrepareMergedRptFile(RptHisViewModel rptHis, out string printFile, out string error)
+        {
+            printFile = string.Empty;
+            error = string.Empty;
+
+            try
+            {
+                printFile = GenPrintXlsFile(rptHis);
+                if (File.Exists(printFile)) return true;
+
+                var excelBytes = _switchHisRepos.GetExcel(rptHis.Model.Id);
+                if (excelBytes != null && excelBytes.Length > 0)
+                {
+                    File.WriteAllBytes(printFile, excelBytes);
+                    return true;
+                }
+
+                var rpts = Util.ParseRptHisJson(rptHis.Model.RptJson);
+                error = ExcelRptGenerator.GenerateReport(_appSetting, ExcelRptTemplate, printFile, rpts);
+                if (!string.IsNullOrEmpty(error))
+                {
+                    error = $"生成打表失败: {error}";
+                    return false;
+                }
+
+                var saveError = _switchHisRepos.SetExcel(rptHis.Model.Id, File.ReadAllBytes(printFile));
+                if (!string.IsNullOrEmpty(saveError))
+                {
+                    Log.Error($"更新历史xls报表[{rptHis.Model.Id}]失败: {saveError}");
+                }
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = $"生成报表文件失败!\r\n文件:{printFile}\r\n原因:{ex.Message}";
+                Log.Error(ex, error);
+                return false;
+            }
+        }
+
+        private void ExecuteOpenMergedRptFolder(ObservableCollection<RptHisViewModel> rptHis)
+        {
+            if (SelectedRptHis.Count == 1)
+            {
+                var selectedRpt = SelectedRptHis[0];
+                if (IsMergedRptGenerating(selectedRpt.Model.Id))
+                {
+                    System.Windows.MessageBox.Show("报表正在后台生成，请稍候再尝试打开。");
+                    return;
+                }
+
+                if (!TryPrepareMergedRptFile(selectedRpt, out var printFile, out var error))
+                {
+                    System.Windows.MessageBox.Show(error);
                     return;
                 }
 
                 try
                 {
-                    _switchHisRepos.SetExcel(SelectedRptHis[0].Model.Id, File.ReadAllBytes(printFile));
-                    Log.Information($"更新历史xls报表[{SelectedRptHis[0].Model.Id}]成功");
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "explorer.exe",
+                        Arguments = $"/select,\"{printFile}\"",
+                        UseShellExecute = true
+                    });
                 }
                 catch (Exception ex)
                 {
-                    Log.Error($"更新历史xls报表失败: {ex}");
+                    var message = $"打开报表文件目录失败: {ex.Message}";
+                    Log.Error(ex, message);
+                    System.Windows.MessageBox.Show(message);
                 }
-
-                if (!_hasXlsAssociatedApp)
-                {
-                    System.Windows.MessageBox.Show($"报表文件已生成，未发现关联程序打开它(是否安装了Office或者WPS): \r\n报表文件:{printFile}");
-                    return;
-                }
-
-                errMsg = TryOpenRptXls(printFile);
-                if (!string.IsNullOrEmpty(errMsg))
-                {
-                    System.Windows.MessageBox.Show(errMsg);
-                    return;
-                }
+                return;
             }
-            else
+
+            try
             {
-                var printFile = GenPrintXlsFile(SelectedRptHis[0].Model.Id);
-                if (!File.Exists(printFile))
+                if (!Directory.Exists(_tmpFold)) Directory.CreateDirectory(_tmpFold);
+                Process.Start(new ProcessStartInfo
                 {
-                    try
-                    {
-                        File.WriteAllBytes(printFile, excelBytes);
-                    }
-                    catch (Exception ex)
-                    {
-                        var msg = $"生成报表文件失败!\r\n文件:{printFile}\r\n原因:{ex.Message}";
-                        Log.Error(msg);
-                        System.Windows.MessageBox.Show(msg);
-                        return;
-                    }
-                }
-                
-                if (!_hasXlsAssociatedApp)
-                {
-                    System.Windows.MessageBox.Show($"报表文件已生成，未发现关联程序打开它(是否安装了Office或者WPS): \r\n报表文件:{printFile}");
-                    return;
-                }
-                var errMsg = TryOpenRptXls(printFile);
-                if (!string.IsNullOrEmpty(errMsg))
-                {
-                    var processIds = FileLockHelper.GetLockingProcessIds(printFile);
-                    if (processIds.Count == 0)
-                    {
-                        var msg = $"该文件未被任何进程占用，但是{errMsg}";
-                        Log.Error(msg);
-                        System.Windows.MessageBox.Show(msg);
-                        return;
-                    }
-                    try
-                    {
-                        using (var proc = Process.GetProcessById((int)processIds[0]))
-                        {
-                            Log.Warning($"报表文件({printFile})被进程({proc.Id})占用，尝试激活它");
-                            WindowActivator.ActivateWindow(proc);
-                        }
-                        
-                    }
-                    catch(Exception ex)
-                    {
-                        var msg = $"报表文件({printFile})未其他进程占用，未能操作该进程: {ex.Message}";
-                        Log.Warning(msg);
-                        System.Windows.MessageBox.Show(msg);
-                    }                    
-                    return;
-                }
+                    FileName = "explorer.exe",
+                    Arguments = $"\"{_tmpFold}\"",
+                    UseShellExecute = true
+                });
             }
-        }
-        private void ExecuteExportMergedRpt(ObservableCollection<RptHisViewModel> rptHis)
-        {
-            System.Windows.MessageBox.Show($"ExecuteOpenMergedRpt: {SelectedRptHis.Count}");
+            catch (Exception ex)
+            {
+                var message = $"打开报表文件目录失败: {ex.Message}";
+                Log.Error(ex, message);
+                System.Windows.MessageBox.Show(message);
+            }
         }
 
         private void ExecuteRefreshRptCommand(ObservableCollection<RptFileViewModel> rptFiles)

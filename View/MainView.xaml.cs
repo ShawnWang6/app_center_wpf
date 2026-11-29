@@ -91,26 +91,31 @@ namespace CtrlCenter.View
 
         protected override void OnClosing(CancelEventArgs e)
         {
-            var runningApps = _model.RunningApps;
-            if (!string.IsNullOrEmpty(runningApps))
+            if (_model.HasRunningMergedRptGeneration)
             {
-                var result = System.Windows.MessageBox.Show(
-                    $"【{runningApps}】 还在运行，同时也关闭他们吗?\n 选择【是】都关闭\n 选择【不】不关闭\n 选择【取消】都不关闭",
-                    "确认关闭",
-                    MessageBoxButton.YesNoCancel,
-                    MessageBoxImage.Question);
-                if (result == MessageBoxResult.Yes)
+                System.Windows.MessageBox.Show("报表正在后台生成，请稍后再关闭程序。", "提示");
+                e.Cancel = true;
+            }
+            else
+            {
+                var runningApps = _model.RunningApps;
+                if (!string.IsNullOrEmpty(runningApps))
                 {
-                    _model.CloseRunningApps();                    
+                    var result = System.Windows.MessageBox.Show(
+                        $"【{runningApps}】 还在运行，同时也关闭他们吗?\n 选择【是】都关闭\n 选择【不】不关闭\n 选择【取消】都不关闭",
+                        "确认关闭",
+                        MessageBoxButton.YesNoCancel,
+                        MessageBoxImage.Question);
+                    if (result == MessageBoxResult.Yes)
+                    {
+                        _model.CloseRunningApps();
+                    }
+                    if (result == MessageBoxResult.Cancel)
+                    {
+                        e.Cancel = true;
+                    }
                 }
-                if (result == MessageBoxResult.Cancel)
-                {                    
-                    e.Cancel = true;
-                }
-                if (result == MessageBoxResult.No)
-                {                    
-                }
-            }            
+            }
             base.OnClosing(e);
         }
 

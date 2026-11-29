@@ -8,6 +8,11 @@ using System.Threading.Tasks;
 
 namespace CtrlCenter.DataModel
 {
+    public class ExcelNameFormat
+    {
+        public string FileNameFormat { get; set; } = "{SwitchNo}_{Time}_{ID}";
+        public string TimeFormat { get; set; } = "yyyyMMdd_HHmmss";
+    }
     public class AppSetting
     {
         public string AppTitle { get; set; }
@@ -42,5 +47,7 @@ namespace CtrlCenter.DataModel
         public int? BarcodeIdSize { get; set; } //取ID后几位
 
         public uint CfgVer{ get; set; } //26092513,用于调整默认参数
+
+        public ExcelNameFormat ExcelNameFormat{ get; set; }
     }
 }

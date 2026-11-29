@@ -292,14 +292,13 @@
                 <DockPanel>
                 <StackPanel Orientation="Horizontal"   DockPanel.Dock="Top">
                     <Label DockPanel.Dock="Top" Content="合并报表历史记录" VerticalAlignment="Bottom"/>
-                    <Button Content="打印报表" Margin="1,0"                        
+                    <Button Content="打开报表文件" Margin="1,0"
                         Command="{Binding OpenMergedRptCommand}"
                         IsEnabled="{Binding CanOpendMergedRpt}" 
                         CommandParameter="{Binding RptHis}" />
-                    <Button Content="导出报表" Margin="1,0"                        
-                        Command="{Binding ExportMergedRptCommand}"
-                        IsEnabled="{Binding CanExportMergedRpt}" 
-                        Visibility="Hidden"
+                    <Button Content="打开报表文件目录" Margin="1,0"
+                        Command="{Binding OpenMergedRptFolderCommand}"
+                        IsEnabled="{Binding CanOpendMergedFolder}"
                         CommandParameter="{Binding RptHis}" />
                 </StackPanel>
                         

@@ -23,6 +23,30 @@ namespace CtrlCenter.Tools
 {
     public static class Util
     {
+        public static class ExcelNameBuilder
+        {
+            // 模板可来自配置文件、数据库或用户输入
+            // 例如："{SwitchNo}_{Time}_{ID}"
+            public static string Build(string template, string switchNo, DateTime time,
+                                       long id, string timeFormat = "yyyyMMddHHmmss")
+            {
+                var safeSwitchNo = Sanitize(switchNo);
+                var fileName = template
+                    .Replace("{SwitchNo}", safeSwitchNo)
+                    .Replace("{Time}", time.ToString(timeFormat))
+                    .Replace("{ID}", id.ToString());
+                return Sanitize(fileName);
+            }
+
+            // 清理文件名非法字符
+            private static string Sanitize(string s)
+            {
+                if (string.IsNullOrEmpty(s)) return string.Empty;
+                var invalid = Path.GetInvalidFileNameChars();
+                return string.Concat(s.Where(c => !invalid.Contains(c)));
+            }
+        }
+
         public static readonly Encoding GbkEncoding = Encoding.GetEncoding("GBK");
 
         public static readonly JsonSerializerOptions JsonSerOpts = new JsonSerializerOptions
