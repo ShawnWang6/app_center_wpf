@@ -682,17 +682,17 @@ namespace CtrlCenter.ViewModel
             var nameFormat = _appSetting?.ExcelNameFormat?.FileNameFormat;
             if (string.IsNullOrWhiteSpace(nameFormat))
             {
-                nameFormat = "{SwitchNo}_{Time}_{id}";
+                nameFormat = _appSetting.ExcelNameFormat.FileNameFormat;
             }
 
             var timeFormat = _appSetting?.ExcelNameFormat?.TimeFormat;
             if (string.IsNullOrWhiteSpace(timeFormat))
             {
-                timeFormat = "yyyyMMddHHmmss";
+                timeFormat = _appSetting.ExcelNameFormat.TimeFormat;                
             }
 
             var fileName = Util.ExcelNameBuilder.Build(
-                nameFormat, rptHis.SwitchNo, rptHis.MaxTime, rptHis.Id, timeFormat);
+                nameFormat, rptHis.SwitchNo, rptHis.MinTime, rptHis.Id, timeFormat);
             return Path.Combine(_tmpFold, $"{fileName}.xlsx");
         }
         string GenPreviewXlsFile()

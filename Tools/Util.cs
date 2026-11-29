@@ -34,7 +34,7 @@ namespace CtrlCenter.Tools
                 var fileName = template
                     .Replace("{SwitchNo}", safeSwitchNo)
                     .Replace("{Time}", time.ToString(timeFormat))
-                    .Replace("{ID}", id.ToString());
+                    .Replace("{Id}", id.ToString());
                 return Sanitize(fileName);
             }
 

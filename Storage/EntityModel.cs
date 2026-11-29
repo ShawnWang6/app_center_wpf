@@ -9,8 +9,8 @@ namespace CtrlCenter.Storage
 
     public class SwitchHisEntity
     {
-        public const string Fields = "Id, SwitchNo,MinTime,MinTime,CreateTime,RptExcel,RptJson";
-        public const string MainFields = "Id, SwitchNo,MinTime,MinTime,CreateTime,RptJson";
+        public const string Fields = "Id, SwitchNo,MinTime,MaxTime,CreateTime,RptExcel,RptJson";
+        public const string MainFields = "Id, SwitchNo,MinTime,MaxTime,CreateTime,RptJson";
 
         /// <summary>
         //  自增ID
