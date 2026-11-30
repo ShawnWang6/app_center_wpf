@@ -50,6 +50,6 @@ namespace CtrlCenter.DataModel
 
         public uint CfgVer{ get; set; } //26092513,用于调整默认参数
 
-        public ExcelNameFormat ExcelNameFormat{ get; set; }
+        public ExcelNameFormat ExcelNameFormat{ get; set; } = new ExcelNameFormat();
     }
 }

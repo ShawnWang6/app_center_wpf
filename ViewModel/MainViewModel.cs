@@ -679,17 +679,13 @@ namespace CtrlCenter.ViewModel
         {
             if (!Directory.Exists(_tmpFold)) Directory.CreateDirectory(_tmpFold);
 
-            var nameFormat = _appSetting?.ExcelNameFormat?.FileNameFormat;
-            if (string.IsNullOrWhiteSpace(nameFormat))
-            {
-                nameFormat = _appSetting.ExcelNameFormat.FileNameFormat;
-            }
-
-            var timeFormat = _appSetting?.ExcelNameFormat?.TimeFormat;
-            if (string.IsNullOrWhiteSpace(timeFormat))
-            {
-                timeFormat = _appSetting.ExcelNameFormat.TimeFormat;                
-            }
+            var excelNameFormat = _appSetting?.ExcelNameFormat;
+            var nameFormat = string.IsNullOrWhiteSpace(excelNameFormat?.FileNameFormat)
+                ? ExcelNameFormat.DefaultFileNameFormat
+                : excelNameFormat.FileNameFormat;
+            var timeFormat = string.IsNullOrWhiteSpace(excelNameFormat?.TimeFormat)
+                ? ExcelNameFormat.DefaultTimeFormat
+                : excelNameFormat.TimeFormat;
 
             var fileName = Util.ExcelNameBuilder.Build(
                 nameFormat, rptHis.SwitchNo, rptHis.MinTime, rptHis.Id, timeFormat);
