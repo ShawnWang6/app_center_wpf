@@ -10,8 +10,8 @@ namespace CtrlCenter.DataModel
 {
     public class ExcelNameFormat
     {
-        public static const string DefaultFileNameFormat = "{SwitchNo}_{Time}_{Id}";
-        public static const string DefaultTimeFormat = "yyyyMMdd_HHmmss";
+        public const string DefaultFileNameFormat = "{SwitchNo}_{Time}_{Id}";
+        public const string DefaultTimeFormat = "yyyyMMdd_HHmmss";
         public string FileNameFormat { get; set; } = DefaultFileNameFormat;
         public string TimeFormat { get; set; } = DefaultTimeFormat;
     }
