@@ -19,6 +19,7 @@ namespace CtrlCenter.DataModel
         public int Version { get; set; } = 100;
         public bool UseRawSheetName { get; set; }
         public string TemplSheetName { get; set; } = "lrt_hvt_zkc_at";
+        public string TemplSheetCloudName { get; set; } = "lrt_hvt_zkc_at_cloud";
         public string TitleRange { get; set; } = "A2:M7";
         public int TemplTitleIndex { get; set; } = 9;
         public int TemplRowIndex { get; set; } = 10;

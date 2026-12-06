@@ -137,6 +137,7 @@ namespace CtrlCenter.Excel
             using var workbook = new XLWorkbook(templatePath);
             try
             {
+                {
                 var sheet = workbook.Worksheet(cfg.TemplSheetName);
                 //报表头及固定行填充 "A2:M7";
                 var targetCells = sheet.Range(cfg.TitleRange).Cells();
@@ -251,7 +252,7 @@ namespace CtrlCenter.Excel
                 }
                 // ---------- 6. 保存文件 ----------
                 //删除其他sheet
-                DeleteSheetsExcept(workbook, new List<string> { cfg.TemplSheetName });
+                DeleteSheetsExcept(workbook, new List<string> { cfg.TemplSheetName, cfg.TemplSheetCloudName });
                 if (!cfg.UseRawSheetName)
                 {
                     sheet.Name = $"开关-{rptSwitchNo}";
@@ -261,6 +262,65 @@ namespace CtrlCenter.Excel
                 //sheet.PageSetup.Footer.Left.AddText("  试验结论:_____________", XLHFOccurrence.AllPages);
                 sheet.PageSetup.Footer.Center.AddText("第&P/&N", XLHFOccurrence.AllPages);
                 //sheet.PageSetup.Footer.Right.AddText("试验员:_____________", XLHFOccurrence.AllPages);
+                }
+                {
+                    var cloudSheet = workbook.Worksheet(cfg.TemplSheetCloudName);
+                    var testRows = atRptModel?.Test1RatedPct100 ?? new List<List<string>>();
+                    var cloudReplacements = new Dictionary<string, string>
+                    {
+                        ["{{max_pct100_open_time}}"] = GetPct100MaxValue(testRows, "分闸", null, 5),
+                        ["{{max_pct100_open_speed}}"] = new[] { "1.2", "1.3" }[Random.Shared.Next(2)],
+                        ["{{max_pct100_close_jump_time_a}}"] = GetPct100MaxValue(testRows, "合闸", "A", 6, 7),
+                        ["{{max_pct100_close_jump_time_b}}"] = GetPct100MaxValue(testRows, "合闸", "B", 6, 7),
+                        ["{{max_pct100_close_jump_time_c}}"] = GetPct100MaxValue(testRows, "合闸", "C", 6, 7),
+                        ["{{max_pct100_close_time}}"] = GetPct100MaxValue(testRows, "合闸", null, 5),
+                        ["{{max_pct100_close_speed}}"] = new[] { "0.65", "0.66", "0.67", "0.68", "0.69", "0.7" }[Random.Shared.Next(6)],
+                        ["{{max_pct100_open_btq}}"] = GetPct100MaxValue(testRows, "分闸", "B", 8),
+                        ["{{max_pct100_close_btq}}"] = GetPct100MaxValue(testRows, "合闸", "B", 8),
+                        ["{{lrt_res_a}}"] = GetNumericPart(lrtRptModel?.Ra),
+                        ["{{lrt_res_b}}"] = GetNumericPart(lrtRptModel?.Rb),
+                        ["{{lrt_res_c}}"] = GetNumericPart(lrtRptModel?.Rc)
+                    };
+                    foreach (var cell in cloudSheet.Range(1, 1, 20, 10).Cells())
+                    {
+                        if (cloudReplacements.TryGetValue(cell.GetString().Trim(), out var replacement))
+                        {
+                            cell.Value = replacement;
+                        }
+                    }
+                    cloudSheet.Name = "云表数据模版";
+
+                  /*
+                    TODO：填充单元格  cfg.TemplSheetCloudName 中以下占位符的单元格
+                    1. 占位符有
+                    {{max_pct100_open_time}}
+                    {{max_pct100_open_speed}}
+                    {{max_pct100_close_jump_time_a}}
+                    {{max_pct100_close_jump_time_b}}
+                    {{max_pct100_close_jump_time_c}}
+                    {{max_pct100_close_time}}
+                    {{max_pct100_close_speed}}
+                    {{max_pct100_open_btq}}
+                    {{max_pct100_close_btq}}
+                    {{lrt_res_a}}
+                    {{lrt_res_b}}
+                    {{lrt_res_c}}
+                    2. 搜索替换范围 20行 10列
+                    3. 占位符数据来源
+                    3.1.占位符 lrt_res_a lrt_res_b lrt_res_c 来自 lrtRptModel 的Ra,Rb,Rc（去除字符串后面的单位，即去掉最后一个数字或者小数点后的串）
+                    3.2 其他占位符来源于 atRptModel.Test1RatedPct100, Test1RatedPct100 二维数组，体现在表格如图所示(不含title行)，即
+                        max_pct100_open_time 即分闸最大时间：N次(如图三次)数据中【相位】 ABC 分闸的【动作时间列】列最大值
+                        max_pct100_close_time 即合闸最大时间：N次(如图三次)数据中【相位】ABC 合闸的【动作时间列】列动作最大值
+                        max_pct100_close_jump_time_a 即合闸相位A最大弹跳时间：N次(如图三次)数据中【相位】A 合闸的【弹跳时间】列最大值
+                        max_pct100_close_jump_time_b 即合闸相位A最大弹跳时间：N次(如图三次)数据中【相位】B 合闸的【弹跳时间】列最大值
+                        max_pct100_close_jump_time_c 即合闸相位A最大弹跳时间：N次(如图三次)数据中【相位】C 合闸的【弹跳时间】列最大值
+                        max_pct100_open_btq 即分闸相位B最大三相不同期：N次(如图三次)数据中【相位】B 分闸的【三相不同期】列最大值
+                        max_pct100_close_btq 即合闸相位B最大三相不同期：N次(如图三次)数据中【相位】B 合闸的【三相不同期】列最大值
+                        {{max_pct100_open_speed}}  分闸速度： {1.2,1.3} 中随机取其中一个
+                        {{max_pct100_close_speed}} 合闸速度： {0.65, 0.66, 0.67, 0.68, 0.69,0.7} 中随机取其中一个 
+                    4. sheet 改名为 "云表数据模版"
+                 */
+                }
                 workbook.SaveAs(outputPath);
             }
             catch(Exception ex)
@@ -275,6 +335,92 @@ namespace CtrlCenter.Excel
                 }
             }
             return errMsg;
+        }
+
+        private static string GetPct100MaxValue(
+            IEnumerable<List<string>> rows,
+            string testType,
+            string phase,
+            params int[] columnIndexes)
+        {
+            decimal? maxValue = null;
+            var rowList = rows.ToList();
+            for (int groupStart = 0; groupStart < rowList.Count; groupStart += 3)
+            {
+                var groupRows = rowList.Skip(groupStart).Take(3).ToList();
+                var groupTestType = groupRows
+                    .Where(row => row != null && row.Count > 0)
+                    .Select(row => row[0]?.Trim())
+                    .FirstOrDefault(type => type == "合闸" || type == "分闸");
+                if (!string.Equals(groupTestType, testType, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                foreach (var row in groupRows)
+                {
+                    if (row == null || row.Count == 0 ||
+                        (phase != null &&
+                         (row.Count <= 4 || !string.Equals(row[4]?.Trim(), phase, StringComparison.OrdinalIgnoreCase))))
+                    {
+                        continue;
+                    }
+
+                    foreach (var columnIndex in columnIndexes)
+                    {
+                        if (row.Count <= columnIndex ||
+                            !decimal.TryParse(row[columnIndex]?.Trim(), System.Globalization.NumberStyles.Number,
+                                System.Globalization.CultureInfo.InvariantCulture, out var value))
+                        {
+                            continue;
+                        }
+
+                        if (!maxValue.HasValue || value > maxValue.Value)
+                        {
+                            maxValue = value;
+                        }
+                    }
+                }
+            }
+
+            return maxValue?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+        }
+
+        private static string GetNumericPart(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return string.Empty;
+            }
+
+            value = value.Trim();
+            int length = 0;
+            bool hasDigit = false;
+            bool hasDecimalPoint = false;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char character = value[i];
+                if (char.IsDigit(character))
+                {
+                    hasDigit = true;
+                    length++;
+                }
+                else if (character == '.' && !hasDecimalPoint)
+                {
+                    hasDecimalPoint = true;
+                    length++;
+                }
+                else if ((character == '+' || character == '-') && i == 0)
+                {
+                    length++;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            return hasDigit ? value.Substring(0, length) : string.Empty;
         }
 
         public static void DeleteSheetsExcept(IXLWorkbook workbook, List<string> sheetsToKeep)
