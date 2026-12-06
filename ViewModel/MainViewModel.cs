@@ -25,6 +25,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
 using static System.Windows.Forms.VisualStyles.VisualStyleElement.ToolTip;
+using MessageBox = System.Windows.MessageBox;
 
 namespace CtrlCenter.ViewModel
 {
