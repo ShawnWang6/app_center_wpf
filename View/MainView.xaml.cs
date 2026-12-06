@@ -116,6 +116,15 @@ namespace CtrlCenter.View
                     }
                 }
             }
+
+            if (!e.Cancel)
+            {
+                var cacheError = _model.SaveMergedRptCache();
+                if (!string.IsNullOrEmpty(cacheError))
+                {
+                    System.Windows.MessageBox.Show(cacheError, "提示");
+                }
+            }
             base.OnClosing(e);
         }
 

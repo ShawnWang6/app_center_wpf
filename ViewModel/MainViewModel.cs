@@ -19,6 +19,7 @@ using System.Management;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -41,6 +42,7 @@ namespace CtrlCenter.ViewModel
         private readonly Dictionary<long, Task> _mergedRptGenerationTasks = new Dictionary<long, Task>();
         public readonly bool _hasXlsAssociatedApp = Util.HasAssociatedApp(".xlsx");
         private readonly string ExcelRptTemplate = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "template.xlsx");
+        private readonly string _mergedRptCacheFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "merged_rpt_cache.json");
         private readonly string Version = FileVersionInfo.GetVersionInfo(Assembly.GetExecutingAssembly().Location).FileVersion;       
         public readonly ObservableCollection<LogEntry> RecentLogs;
 
@@ -125,6 +127,8 @@ namespace CtrlCenter.ViewModel
         public ICommand DynamicActionCommand { get; }
         public ICommand MergeRptCommand { get; }
         public ICommand PreviewMergedRptCommand { get; }
+        public ICommand MergeSwitchRptCommand { get; }
+        public ICommand PreviewSwitchRptCommand { get; }
         public ICommand RefreshRptCommand { get; }
         public ICommand OpenMergedRptCommand { get; }
         public ICommand OpenMergedRptFolderCommand { get; }
@@ -258,7 +262,8 @@ namespace CtrlCenter.ViewModel
                 }
             }
         }
-        IDictionary<string, DateTime> _latestMergedRpts = new Dictionary<string, DateTime>();
+        private readonly IDictionary<string, DateTime> _latestMergedRpts =
+            new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
         /// <summary>
         //  1. 启动时刷新
         //  2. 手动刷新
@@ -268,13 +273,83 @@ namespace CtrlCenter.ViewModel
         void RefreshSwitchRptFiles()
         {
             RptFiles.Clear();
-            foreach (var file in _rptFileManager.SwitchFiles.Values)
+            foreach (var group in _rptFileManager.SwitchFiles
+                .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase))
             {
-                bool merged = _latestMergedRpts.ContainsKey(file.FileNameLowerCase);
-                RptFiles.Add(new RptFileViewModel(file, merged));
+                var files = group.Value.Values.OrderBy(file => file.FileType).ToList();
+                if (files.All(file => _latestMergedRpts.ContainsKey(GetMergedRptCacheKey(file))))
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < files.Count; i++)
+                {
+                    var file = files[i];
+                    bool merged = _latestMergedRpts.ContainsKey(GetMergedRptCacheKey(file));
+                    RptFiles.Add(new RptFileViewModel(file, merged, i == 0));
+                }
             }
             OnPropertyChanged(nameof(CanMergeRpt));
             OnPropertyChanged(nameof(CanPreviewMergedRpt));
+        }
+
+        private static string GetMergedRptCacheKey(RptFile file)
+        {
+            return Path.GetFullPath(file.FilePath);
+        }
+
+        private void LoadMergedRptCache()
+        {
+            if (!File.Exists(_mergedRptCacheFile))
+            {
+                return;
+            }
+
+            try
+            {
+                var cachedFiles = JsonSerializer.Deserialize<Dictionary<string, DateTime>>(
+                    File.ReadAllText(_mergedRptCacheFile));
+                if (cachedFiles == null)
+                {
+                    throw new InvalidDataException("合并报表缓存内容为空或格式无效。");
+                }
+
+                foreach (var item in cachedFiles)
+                {
+                    _latestMergedRpts[item.Key] = item.Value;
+                }
+            }
+            catch (Exception ex)
+            {
+                var message = $"读取已合并报表缓存失败: {ex.Message}";
+                Log.Error(ex, message);
+                MessageBox.Show(message, "提示");
+            }
+        }
+
+        public string SaveMergedRptCache()
+        {
+            var tempFile = _mergedRptCacheFile + ".tmp";
+            try
+            {
+                File.WriteAllText(tempFile, JsonSerializer.Serialize(_latestMergedRpts));
+                if (File.Exists(_mergedRptCacheFile))
+                {
+                    File.Replace(tempFile, _mergedRptCacheFile, null);
+                }
+                else
+                {
+                    File.Move(tempFile, _mergedRptCacheFile);
+                }
+
+                return string.Empty;
+            }
+            catch (Exception ex)
+            {
+                var message = $"保存已合并报表缓存失败: {ex.Message}";
+                Log.Error(ex, message);
+                return message;
+            }
         }
         ManagementEventWatcher MonitorApps(IList<AppViewModel> apps)
         {
@@ -466,6 +541,7 @@ namespace CtrlCenter.ViewModel
             _appModels = InitApps();
             InitAppViewModels(_appModels);
             _appWatcher = MonitorApps(Apps);
+            LoadMergedRptCache();
             _rptFileManager.RefreshAppRptFiles(_appModels.ToList());
             RefreshSwitchRptFiles();
             MonitorScanFolders(Apps);
@@ -486,6 +562,8 @@ namespace CtrlCenter.ViewModel
 
             MergeRptCommand = new RelayCommand<ObservableCollection<RptFileViewModel>>(ExecuteMergeRpt);
             PreviewMergedRptCommand = new RelayCommand<ObservableCollection<RptFileViewModel>>(ExecutePreviewMergedRpt);
+            MergeSwitchRptCommand = new RelayCommand<string>(ExecuteMergeSwitchRpt);
+            PreviewSwitchRptCommand = new RelayCommand<string>(ExecutePreviewSwitchRpt);
             RefreshRptCommand = new RelayCommand<ObservableCollection<RptFileViewModel>>(ExecuteRefreshRptCommand);
 
             OpenMergedRptCommand = new RelayCommand<ObservableCollection<RptHisViewModel>>(ExecuteOpenMergedRpt);
@@ -521,34 +599,110 @@ namespace CtrlCenter.ViewModel
         }
         private void ExecuteMergeRpt(ObservableCollection<RptFileViewModel> rptFiles)
         {
-            var mergedTypes = RptFiles.Where(rpt => rpt.Merged == "是").Select(rpt => rpt.FileType).ToList();
-            if (mergedTypes.Count > 0)
+            var switchNos = RptFiles
+                .Select(rpt => rpt.SwitchNo)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (switchNos.Count == 0)
             {
-                string result = string.Join(",", mergedTypes);
-                if(System.Windows.MessageBox.Show($"以下报表已经合并过: {result}, 继续合并?", "提示", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+                return;
+            }
+
+            var alreadyMerged = switchNos
+                .SelectMany(switchNo => _rptFileManager.SwitchFiles[switchNo].Values
+                    .Where(file => _latestMergedRpts.ContainsKey(GetMergedRptCacheKey(file)))
+                    .Select(file => $"{switchNo}:{file.FileType}"))
+                .ToList();
+            if (alreadyMerged.Count > 0)
+            {
+                string result = string.Join(", ", alreadyMerged);
+                if (MessageBox.Show($"以下报表已经合并过: {result}, 继续合并?", "提示", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
                 {
                     return;
                 }
             }
 
-            var (ok, err, entity) = _rptHisManager.SaveRptfiles(_rptFileManager.SwitchFiles);
-            if (ok)
+            var errors = new List<string>();
+            int mergedCount = 0;
+            foreach (var switchNo in switchNos)
             {
-                GenerateMergedRptInBackground(entity);
-
-                //更新UI合并历史
-                RptHis.Add(new RptHisViewModel(entity));
-
-                //标记已合并，缓存当前报表文件名和时间戳
-                foreach (var rpt in _rptFileManager.SwitchFiles.Values)
+                var (ok, error) = MergeSwitchFiles(switchNo);
+                if (ok)
                 {
-                    _latestMergedRpts[rpt.FileNameLowerCase] = DateTime.Now;
+                    mergedCount++;
+                    var cacheError = SaveMergedRptCache();
+                    if (!string.IsNullOrEmpty(cacheError))
+                    {
+                        errors.Add($"{switchNo} 缓存: {cacheError}");
+                    }
                 }
-                //刷新列表，标记已合并
-                RefreshSwitchRptFiles();
-
+                else
+                {
+                    errors.Add($"{switchNo}: {error}");
+                }
             }
-            System.Windows.MessageBox.Show($"合并报表: {(ok ? "成功" : $"失败:{err}")}");
+
+            RefreshSwitchRptFiles();
+            var summary = $"合并完成: 成功 {mergedCount}/{switchNos.Count}";
+            if (errors.Count > 0)
+            {
+                summary += $"\r\n失败: {string.Join("\r\n", errors)}";
+            }
+            MessageBox.Show(summary, "提示");
+        }
+
+        private void ExecuteMergeSwitchRpt(string switchNo)
+        {
+            if (string.IsNullOrEmpty(switchNo)
+                || !_rptFileManager.SwitchFiles.TryGetValue(switchNo, out var switchFiles))
+            {
+                return;
+            }
+
+            var mergedTypes = switchFiles.Values
+                .Where(file => _latestMergedRpts.ContainsKey(GetMergedRptCacheKey(file)))
+                .Select(file => file.FileType)
+                .ToList();
+            if (mergedTypes.Count > 0
+                && MessageBox.Show(
+                    $"{switchNo} 的以下类型报表已经合并过: {string.Join(",", mergedTypes)}, 继续合并?",
+                    "提示",
+                    MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            var (ok, error) = MergeSwitchFiles(switchNo);
+            RefreshSwitchRptFiles();
+            var cacheError = ok ? SaveMergedRptCache() : string.Empty;
+            var result = ok ? "成功" : $"失败: {error}";
+            if (!string.IsNullOrEmpty(cacheError))
+            {
+                result += $"\r\n{cacheError}";
+            }
+            MessageBox.Show($"合并报表 {switchNo}: {result}", "提示");
+        }
+
+        private (bool Ok, string Error) MergeSwitchFiles(string switchNo)
+        {
+            if (!_rptFileManager.SwitchFiles.TryGetValue(switchNo, out var switchFiles))
+            {
+                return (false, "未找到该开关编号的报表文件。");
+            }
+
+            var (ok, error, entity) = _rptHisManager.SaveRptfiles(switchFiles);
+            if (!ok)
+            {
+                return (false, error);
+            }
+
+            GenerateMergedRptInBackground(entity);
+            RptHis.Add(new RptHisViewModel(entity));
+            foreach (var rpt in switchFiles.Values)
+            {
+                _latestMergedRpts[GetMergedRptCacheKey(rpt)] = DateTime.Now;
+            }
+            return (true, string.Empty);
         }
 
         private void GenerateMergedRptInBackground(SwitchHisEntity entity)
@@ -654,23 +808,69 @@ namespace CtrlCenter.ViewModel
         }
         private void ExecutePreviewMergedRpt(ObservableCollection<RptFileViewModel> rptFiles)
         {
-            //System.Windows.MessageBox.Show($"预览合并报表: {rptFiles.Count}");
-            var rpts = _rptFileManager.SwitchFiles.Values;            
-            var previewFile = GenPreviewXlsFile();
-            var errMsg = ExcelRptGenerator.GenerateReport(_appSetting, 
-                ExcelRptTemplate, previewFile, _rptFileManager.SwitchFiles);
-            if (string.IsNullOrEmpty(errMsg) && _hasXlsAssociatedApp)
+            var switchNos = rptFiles
+                .Select(rpt => rpt.SwitchNo)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var errors = new List<string>();
+            var previewFiles = new List<string>();
+            foreach (var switchNo in switchNos)
             {
-                errMsg = TryOpenRptXls(previewFile);
-                if (!string.IsNullOrEmpty(errMsg))
+                if (!_rptFileManager.SwitchFiles.TryGetValue(switchNo, out var switchFiles))
                 {
-                    System.Windows.MessageBox.Show(errMsg);
+                    continue;
+                }
+
+                var (previewFile, error) = GeneratePreview(switchFiles);
+                if (!string.IsNullOrEmpty(error))
+                {
+                    errors.Add($"{switchNo}: {error}");
+                }
+                else
+                {
+                    previewFiles.Add(previewFile);
                 }
             }
-            else
+
+            if (!_hasXlsAssociatedApp && previewFiles.Count > 0)
             {
-                System.Windows.MessageBox.Show($"合并报表失败: {errMsg}");
+                MessageBox.Show($"预览文件已生成:\r\n{string.Join("\r\n", previewFiles)}", "提示");
             }
+            if (errors.Count > 0)
+            {
+                MessageBox.Show($"预览失败:\r\n{string.Join("\r\n", errors)}", "提示");
+            }
+        }
+
+        private void ExecutePreviewSwitchRpt(string switchNo)
+        {
+            if (string.IsNullOrEmpty(switchNo)
+                || !_rptFileManager.SwitchFiles.TryGetValue(switchNo, out var switchFiles))
+            {
+                return;
+            }
+
+            var (previewFile, error) = GeneratePreview(switchFiles);
+            if (!string.IsNullOrEmpty(error))
+            {
+                MessageBox.Show($"预览报表 {switchNo} 失败: {error}", "提示");
+            }
+            else if (!_hasXlsAssociatedApp)
+            {
+                MessageBox.Show($"预览文件已生成:\r\n{previewFile}", "提示");
+            }
+        }
+
+        private (string PreviewFile, string Error) GeneratePreview(IDictionary<AppType, RptFile> switchFiles)
+        {
+            var previewFile = GenPreviewXlsFile();
+            var error = ExcelRptGenerator.GenerateReport(
+                _appSetting, ExcelRptTemplate, previewFile, switchFiles);
+            if (string.IsNullOrEmpty(error) && _hasXlsAssociatedApp)
+            {
+                error = TryOpenRptXls(previewFile);
+            }
+            return (previewFile, error);
         }
 
         string _previewFolder;

@@ -7,7 +7,7 @@ name: Build WPF App12
 
 on:
   push:
-    branches: [ "net61", "main" ]
+    branches: [ "net6", "main" ]
   workflow_dispatch:
    inputs:            # 可选：定义传入参数
      build_config:

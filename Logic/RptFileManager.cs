@@ -20,9 +20,10 @@ namespace CtrlCenter.Logic
         /// </summary>
         public RptFile Master { get; set; }
         /// <summary>
-        //  和Master开关编号一致的最新的报表文件信息
+        //  每个开关编号下，各类型最新的报表文件
         /// </summary>
-        public Dictionary<AppType, RptFile> SwitchFiles { get; set; } = new Dictionary<AppType, RptFile>();
+        public Dictionary<string, Dictionary<AppType, RptFile>> SwitchFiles { get; set; }
+            = new Dictionary<string, Dictionary<AppType, RptFile>>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         //  扫描到的ScanFileTimeStampMin之内的文件，key为小写文件名(不含路径)
@@ -122,20 +123,17 @@ namespace CtrlCenter.Logic
                 Log.Information($"Master updated: {Master.FilePath}");
             }
 
-            if (Master == null)
-            {
-                SwitchFiles.Clear();
-            }
-            else
-            {
-                var result = LatestFiles.Values
-                    .Where(rpt => rpt.FileType != Master.FileType && rpt.SwitchNo == Master.SwitchNo)
-                    .GroupBy(rpt => rpt.FileType)
-                    .Select(group => group.OrderByDescending(rpt => rpt.TimeStamp).First())
-                    .ToDictionary(gp => gp.FileType, gp => gp);
-                result[Master.FileType] = Master;
-                SwitchFiles = result;
-            }
+            SwitchFiles = LatestFiles.Values
+                .Where(rpt => !string.IsNullOrWhiteSpace(rpt.SwitchNo))
+                .GroupBy(rpt => rpt.SwitchNo, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group
+                        .GroupBy(rpt => rpt.FileType)
+                        .Select(typeGroup => typeGroup.OrderByDescending(rpt => rpt.TimeStamp).First())
+                        .ToDictionary(rpt => rpt.FileType, rpt => rpt),
+                    StringComparer.OrdinalIgnoreCase);
         }
 
         /// <summary>
