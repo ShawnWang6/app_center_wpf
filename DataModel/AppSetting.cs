@@ -33,6 +33,16 @@ namespace CtrlCenter.DataModel
 
         public bool TopMost { get; set; } = false;
 
+        public bool ShowMergeAllButtons { get; set; } = false;
+
+        public int LeftPanelWidth { get; set; } = 0;
+
+        public double LeftPanelRatio { get; set; } = 0;
+
+        public double WindowWidth { get; set; } = 1054;
+
+        public double WindowHeight { get; set; } = 600;
+
         public bool? Debug { get; set; }
 
         //[Required]

@@ -270,7 +270,7 @@ namespace CtrlCenter.Excel
                         appSetting?.ScanPct100RowCount ?? 1);
                     var cloudReplacements = new Dictionary<string, string>
                     {
-                        ["{{max_pct100_open_time}}"] = GetPct100MaxValue(testRows, "分闸", null, 5),
+                        ["{{max_pct100_open_time}}"] = GetPct100MaxValue(testRows, "分闸", null, "0.00", 5),
                         ["{{max_pct100_open_speed}}"] = (Random.Shared.Next(121, 131) / 100m)
                             .ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
                         ["{{max_pct100_close_jump_time_a}}"] = GetPct100MaxValue(testRows, "合闸", "A", 6),
@@ -349,6 +349,16 @@ namespace CtrlCenter.Excel
             string phase,
             params int[] columnIndexes)
         {
+            return GetPct100MaxValue(rows, testType, phase, "0.##", columnIndexes);
+        }
+
+        private static string GetPct100MaxValue(
+            IEnumerable<List<string>> rows,
+            string testType,
+            string phase,
+            string numberFormat,
+            params int[] columnIndexes)
+        {
             decimal? maxValue = null;
             var rowList = rows.ToList();
             for (int groupStart = 0; groupStart < rowList.Count; groupStart += 3)
@@ -389,7 +399,7 @@ namespace CtrlCenter.Excel
                 }
             }
 
-            return maxValue?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+            return maxValue?.ToString(numberFormat, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
         }
 
         private static List<List<string>> GetPct100RowsToScan(

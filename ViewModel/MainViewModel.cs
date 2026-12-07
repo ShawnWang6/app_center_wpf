@@ -46,6 +46,8 @@ namespace CtrlCenter.ViewModel
         private readonly string _mergedRptCacheFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "merged_rpt_cache.json");
         private readonly string Version = FileVersionInfo.GetVersionInfo(Assembly.GetExecutingAssembly().Location).FileVersion;       
         public readonly ObservableCollection<LogEntry> RecentLogs;
+        private const double DefaultLeftPanelWidth = 510;
+        private const double SplitterWidth = 5;
 
         private bool _showLog = false;
         public bool ShowLog
@@ -98,6 +100,78 @@ namespace CtrlCenter.ViewModel
         }
         public string TopMostBtnText => TopMost ? "取消置顶": "窗口置顶";
         public bool ShowRptName => false;
+        public bool ShowMergeAllButtons => _appSetting.ShowMergeAllButtons;
+        public double WindowWidth
+        {
+            get => _appSetting.WindowWidth > 0 ? _appSetting.WindowWidth : 1054;
+            set
+            {
+                if (value > 0)
+                {
+                    _appSetting.WindowWidth = value;
+                }
+            }
+        }
+
+        public double WindowHeight
+        {
+            get => _appSetting.WindowHeight > 0 ? _appSetting.WindowHeight : 600;
+            set
+            {
+                if (value > 0)
+                {
+                    _appSetting.WindowHeight = value;
+                }
+            }
+        }
+
+        public double LeftPanelRatio => GetLeftPanelRatio();
+
+        private double GetLeftPanelRatio()
+        {
+            if (_appSetting.LeftPanelRatio > 0 && _appSetting.LeftPanelRatio < 1)
+            {
+                return _appSetting.LeftPanelRatio;
+            }
+
+            var availableWidth = Math.Max(1, WindowWidth - SplitterWidth);
+            var legacyWidth = _appSetting.LeftPanelWidth > 0
+                ? _appSetting.LeftPanelWidth
+                : DefaultLeftPanelWidth;
+            return Math.Clamp(legacyWidth / availableWidth, 0.01, 0.99);
+        }
+
+        public void UpdateLeftPanelRatio(double leftWidth, double rightWidth)
+        {
+            var totalWidth = leftWidth + rightWidth;
+            if (leftWidth <= 0 || rightWidth <= 0 || totalWidth <= 0)
+            {
+                return;
+            }
+
+            var ratio = leftWidth / totalWidth;
+            if (Math.Abs(_appSetting.LeftPanelRatio - ratio) < 0.0001)
+            {
+                return;
+            }
+
+            _appSetting.LeftPanelRatio = ratio;
+            Util.SaveAppSetting(_appSetting);
+        }
+
+        public void UpdateWindowSize(double width, double height)
+        {
+            if (width > 0 && height > 0)
+            {
+                WindowWidth = width;
+                WindowHeight = height;
+            }
+        }
+
+        public void SaveLayoutSettings()
+        {
+            Util.SaveAppSetting(_appSetting);
+        }
 
         public ObservableCollection<AppViewModel> Apps { get; set; } = new ObservableCollection<AppViewModel>();
         public ObservableCollection<RptFileViewModel> RptFiles { get; set; } = new ObservableCollection<RptFileViewModel>();
@@ -537,6 +611,10 @@ namespace CtrlCenter.ViewModel
         {
             _switchHisRepos = switchHisRepos;
             _appSetting = appSetting;
+            if (_appSetting.LeftPanelRatio <= 0 || _appSetting.LeftPanelRatio >= 1)
+            {
+                _appSetting.LeftPanelRatio = GetLeftPanelRatio();
+            }
             _rptFileManager = new RptFileManager(appSetting);
             _rptHisManager = new RptHisManager(_switchHisRepos, appSetting);
             _appModels = InitApps();

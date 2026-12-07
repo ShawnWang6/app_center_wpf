@@ -4,18 +4,26 @@ using DocumentFormat.OpenXml.Wordprocessing;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace CtrlCenter.View
 {
     public partial class AppMainView : Window
     {
         private readonly MainViewModel _model;
+        private readonly DispatcherTimer _layoutSaveTimer;
+
         public AppMainView(MainViewModel viewModel)
         {
             InitializeComponent();
             DataContext = viewModel;
             _model = viewModel;
+            MainLayoutGrid.ColumnDefinitions[0].Width = new GridLength(_model.LeftPanelRatio, GridUnitType.Star);
+            MainLayoutGrid.ColumnDefinitions[2].Width = new GridLength(1 - _model.LeftPanelRatio, GridUnitType.Star);
+            _layoutSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            _layoutSaveTimer.Tick += LayoutSaveTimer_Tick;
             Loaded += MainWindow_Loaded;
 
             if (viewModel.ShowRptName)
@@ -73,6 +81,31 @@ namespace CtrlCenter.View
             // 阻止事件继续传播，避免触发默认菜单
             e.Handled = true;
         }
+
+        private void MainView_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (WindowState != WindowState.Normal)
+            {
+                return;
+            }
+
+            _model.UpdateWindowSize(Width, Height);
+            _layoutSaveTimer.Stop();
+            _layoutSaveTimer.Start();
+        }
+
+        private void GridSplitter_DragCompleted(object sender, DragCompletedEventArgs e)
+        {
+            var columns = MainLayoutGrid.ColumnDefinitions;
+            _model.UpdateLeftPanelRatio(columns[0].ActualWidth, columns[2].ActualWidth);
+        }
+
+        private void LayoutSaveTimer_Tick(object sender, EventArgs e)
+        {
+            _layoutSaveTimer.Stop();
+            _model.SaveLayoutSettings();
+        }
+
         private void SetLogViewVisible(bool visible)
         {
             LogView.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
@@ -119,6 +152,8 @@ namespace CtrlCenter.View
 
             if (!e.Cancel)
             {
+                _layoutSaveTimer.Stop();
+                _model.SaveLayoutSettings();
                 var cacheError = _model.SaveMergedRptCache();
                 if (!string.IsNullOrEmpty(cacheError))
                 {
