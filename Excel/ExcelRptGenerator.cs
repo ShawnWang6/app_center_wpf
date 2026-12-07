@@ -273,9 +273,9 @@ namespace CtrlCenter.Excel
                         ["{{max_pct100_open_time}}"] = GetPct100MaxValue(testRows, "分闸", null, 5),
                         ["{{max_pct100_open_speed}}"] = (Random.Shared.Next(121, 131) / 100m)
                             .ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
-                        ["{{max_pct100_close_jump_time_a}}"] = GetPct100MaxValue(testRows, "合闸", "A", 6, 7),
-                        ["{{max_pct100_close_jump_time_b}}"] = GetPct100MaxValue(testRows, "合闸", "B", 6, 7),
-                        ["{{max_pct100_close_jump_time_c}}"] = GetPct100MaxValue(testRows, "合闸", "C", 6, 7),
+                        ["{{max_pct100_close_jump_time_a}}"] = GetPct100MaxValue(testRows, "合闸", "A", 6),
+                        ["{{max_pct100_close_jump_time_b}}"] = GetPct100MaxValue(testRows, "合闸", "B", 6),
+                        ["{{max_pct100_close_jump_time_c}}"] = GetPct100MaxValue(testRows, "合闸", "C", 6),
                         ["{{max_pct100_close_time}}"] = GetPct100MaxValue(testRows, "合闸", null, 5),
                         ["{{max_pct100_close_speed}}"] = new[] { "0.65", "0.66", "0.67", "0.68", "0.69", "0.7" }[Random.Shared.Next(6)],
                         ["{{max_pct100_open_btq}}"] = GetPct100MaxValue(testRows, "分闸", "B", 8),
