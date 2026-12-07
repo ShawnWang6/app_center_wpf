@@ -43,6 +43,8 @@ namespace CtrlCenter.DataModel
         /// </summary>
         public long ScanFileMaxTimeSpanSec { get; set; } = 300;
 
+        public int? ScanPct100RowCount { get; set; } = 1;
+
         //扫码枪输入配置
         //类型：DLQ，厂商：XXX公司，型号：DLQ-23-HW，ID：DLQ0E0A01001202609210066，生产日期：2526年09月21日
         public string BarcodeIdRegex { get; set; } //匹配开关编号正则

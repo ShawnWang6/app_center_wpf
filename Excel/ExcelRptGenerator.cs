@@ -265,11 +265,14 @@ namespace CtrlCenter.Excel
                 }
                 {
                     var cloudSheet = workbook.Worksheet(cfg.TemplSheetCloudName);
-                    var testRows = atRptModel?.Test1RatedPct100 ?? new List<List<string>>();
+                    var testRows = GetPct100RowsToScan(
+                        atRptModel?.Test1RatedPct100 ?? new List<List<string>>(),
+                        appSetting?.ScanPct100RowCount ?? 1);
                     var cloudReplacements = new Dictionary<string, string>
                     {
                         ["{{max_pct100_open_time}}"] = GetPct100MaxValue(testRows, "分闸", null, 5),
-                        ["{{max_pct100_open_speed}}"] = new[] { "1.2", "1.3" }[Random.Shared.Next(2)],
+                        ["{{max_pct100_open_speed}}"] = (Random.Shared.Next(121, 131) / 100m)
+                            .ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
                         ["{{max_pct100_close_jump_time_a}}"] = GetPct100MaxValue(testRows, "合闸", "A", 6, 7),
                         ["{{max_pct100_close_jump_time_b}}"] = GetPct100MaxValue(testRows, "合闸", "B", 6, 7),
                         ["{{max_pct100_close_jump_time_c}}"] = GetPct100MaxValue(testRows, "合闸", "C", 6, 7),
@@ -319,6 +322,9 @@ namespace CtrlCenter.Excel
                         {{max_pct100_open_speed}}  分闸速度： {1.2,1.3} 中随机取其中一个
                         {{max_pct100_close_speed}} 合闸速度： {0.65, 0.66, 0.67, 0.68, 0.69,0.7} 中随机取其中一个 
                     4. sheet 改名为 "云表数据模版"
+                    5. 2026-12-07 需求变更
+                    5.1.可以指定扫描Test1RatedPct100的前几次的试验数据，即AppSetting 增加配置项 int? ScanPct100RowCount 默认 1，即默认只扫描第一次(不能按照次序数字，要按照出现的次序)
+                    5.2 {{max_pct100_open_speed}}  分闸速度取值变化： {1.21, 1.22, ..., 1.29, 1.30} 中随机取其中一个
                  */
                 }
                 workbook.SaveAs(outputPath);
@@ -384,6 +390,19 @@ namespace CtrlCenter.Excel
             }
 
             return maxValue?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+        }
+
+        private static List<List<string>> GetPct100RowsToScan(
+            List<List<string>> rows,
+            int scanCount)
+        {
+            if (scanCount <= 0 || rows == null || rows.Count == 0)
+            {
+                return new List<List<string>>();
+            }
+
+            var rowsToScan = Math.Min(rows.Count, (long)scanCount * 6);
+            return rows.Take((int)rowsToScan).ToList();
         }
 
         private static string GetNumericPart(string value)
