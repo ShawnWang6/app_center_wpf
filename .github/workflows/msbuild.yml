@@ -1,83 +1,77 @@
-﻿# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
+﻿ # This workflow uses actions that are not certified by GitHub.
+ # They are provided by a third-party and are governed by
+ # separate terms of service, privacy policy, and support
+ # documentation.
 
-name: Build WPF App12
+ name: Build WPF App
 
-on:
-  push:
-    branches: [ "net6", "main", "net6_multi_switch" ]
-  workflow_dispatch:
-   inputs:            # 可选：定义传入参数
-     build_config:
-       description: 'Build configuration'
-       required: true
-       default: 'Release'
-       type: choice
-       options:
-         - Release
-         - Debug
-env:
-  SOLUTION_FILE_PATH: DeviceMgr.sln
-  BUILD_CONFIGURATION: Release
-  BUILD_PLATFORM: x86
+ on:
+   push:
+     branches: [ "net6", "main" ]
+   pull_request:
+     branches: [ "net6" ]
 
-permissions:
-  contents: read
+ env:
+   SOLUTION_FILE_PATH: DeviceMgr.sln
+   BUILD_CONFIGURATION: Release
+   BUILD_PLATFORM: x86
 
-jobs:
-  build:
-    runs-on: windows-latest  # WPF 构建必须使用 Windows 运行器
+ permissions:
+   contents: read
 
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+ jobs:
+   build:
+     runs-on: windows-latest  # WPF 构建必须使用 Windows 运行器
 
-    # 设置 .NET 6 SDK (如果项目需要)
-    - name: Setup .NET 6.0
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: '6.0.x'  # 匹配您的目标框架 net6
+     steps:
+     - name: Checkout code
+       uses: actions/checkout@v4
 
-    # 还原依赖包
-    - name: Restore dependencies
-      run: dotnet restore WpfCtrlCenter.csproj
+     # 设置 .NET 6 SDK (如果项目需要)
+     - name: Setup .NET 6.0
+       uses: actions/setup-dotnet@v4
+       with:
+         dotnet-version: '6.0.x'  # 匹配您的目标框架 net6
 
-    # 编译项目 (Release | Any CPU)
-    - name: Build the WPF app
-      shell: pwsh
-      run: |
-        dotnet build WpfCtrlCenter.csproj --configuration Release --no-restore
-        Write-Host "Scanning build output"
-        Get-ChildItem -Path .\bin\x86\Release\*.exe -ErrorAction SilentlyContinue -Force | ForEach-Object { $_.FullName }
+     # 还原依赖包
+     - name: Restore dependencies
+       run: dotnet restore WpfCtrlCenter.csproj
 
-    - name: Install Inno Setup
-      run: choco install innosetup -y --no-progress
-    - name: Build Inno Setup installer
-      shell: pwsh
-      run: |
-        $isccPath = "C:\Program Files (x86)\Inno Setup 6"
-        "$isccPath" >> $env:GITHUB_PATH
-        if (Test-Path ".\Setup\ChineseSimplified.isl") {
-          New-Item -ItemType Directory -Path "$isccPath\Languages" -Force | Out-Null
-          Copy-Item -Path ".\Setup\ChineseSimplified.isl" -Destination "$isccPath\Languages" -Force
-        }
+     # 编译项目 (Release | Any CPU)
+     - name: Build the WPF app
+       shell: pwsh
+       run: |
+         dotnet build WpfCtrlCenter.csproj --configuration Release --no-restore
+         Write-Host "Scanning build output"
+         Get-ChildItem -Path .\bin\x86\Release\*.exe -ErrorAction SilentlyContinue -Force | ForEach-Object { $_.FullName }
 
-    - name: Make installer
-      shell: pwsh
-      working-directory: ${{ github.workspace }}
-      run: |
-        .\Setup\make_installer.ps1
-        $setupFile = Get-ChildItem -Path "Setup/Release" -Filter "*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if (-not $setupFile) {
-          throw "No installer package was produced"
-        }
-        "PACKAGE_PATH=$($setupFile.FullName)" >> $env:GITHUB_ENV
-        "PACKAGE_NAME=$($setupFile.Name)" >> $env:GITHUB_ENV
+     - name: Install Inno Setup
+       run: choco install innosetup -y --no-progress
 
-    - name: Upload artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: ${{ env.PACKAGE_NAME }}
-        path: ${{ env.PACKAGE_PATH }}
+     - name: Build Inno Setup installer
+       shell: pwsh
+       run: |
+         $isccPath = "C:\Program Files (x86)\Inno Setup 6"
+         "$isccPath" >> $env:GITHUB_PATH
+         if (Test-Path ".\Setup\ChineseSimplified.isl") {
+           New-Item -ItemType Directory -Path "$isccPath\Languages" -Force | Out-Null
+           Copy-Item -Path ".\Setup\ChineseSimplified.isl" -Destination "$isccPath\Languages" -Force
+         }
+
+     - name: Make installer
+       shell: pwsh
+       working-directory: ${{ github.workspace }}
+       run: |
+         .\Setup\make_installer.ps1
+         $setupFile = Get-ChildItem -Path "Setup/Release" -Filter "*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+         if (-not $setupFile) {
+           throw "No installer package was produced"
+         }
+         "PACKAGE_PATH=$($setupFile.FullName)" >> $env:GITHUB_ENV
+         "PACKAGE_NAME=$($setupFile.Name)" >> $env:GITHUB_ENV
+
+     - name: Upload artifacts
+       uses: actions/upload-artifact@v4
+       with:
+         name: ${{ env.PACKAGE_NAME }}
+         path: ${{ env.PACKAGE_PATH }}

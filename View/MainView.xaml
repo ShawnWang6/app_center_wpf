@@ -231,6 +231,18 @@
                             CanUserResizeRows="False"
                             CanUserSortColumns="False"
                             HeadersVisibility="Column" >
+                    <DataGrid.RowStyle>
+                        <Style TargetType="{x:Type DataGridRow}" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsAlternateSwitchGroup}" Value="True">
+                                    <Setter Property="Background" Value="#DCEEFF"/>
+                                </DataTrigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="#E6F0FA"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.RowStyle>
                     <!--Height="130" -->
                     <DataGrid.ColumnHeaderStyle>
                         <Style TargetType="{x:Type DataGridColumnHeader}">
@@ -252,12 +264,12 @@
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
                                                 Visibility="{Binding IsGroupFirstRow, Converter={StaticResource BoolToVisibility}}">
-                                        <Button Content="预览" Margin="2,0"
-                                                Height="26" FontSize="14" Padding="4,0"
+                                        <Button Content=" 预 览 " Margin="2,0"
+                                                Height="26" FontSize="16" Padding="4,0"
                                                 Command="{Binding DataContext.PreviewSwitchRptCommand, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}"
                                                 CommandParameter="{Binding SwitchNo}"/>
-                                        <Button Content="合并" Margin="2,0"
-                                                Height="26" FontSize="14" Padding="4,0"
+                                        <Button Content=" 合 并 " Margin="2,0"
+                                                Height="26" FontSize="16" Padding="4,0"
                                                 Command="{Binding DataContext.MergeSwitchRptCommand, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}"
                                                 CommandParameter="{Binding SwitchNo}"/>
                                     </StackPanel>

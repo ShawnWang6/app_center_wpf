@@ -166,7 +166,7 @@ namespace CtrlCenter.Tools
                     return value;
                 }
             }
-            catch(Exception ex)
+            catch(Exception)
             {                
             }
             return null;

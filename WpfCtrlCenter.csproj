@@ -6,7 +6,7 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>disable</Nullable>
+    <Nullable>annotations</Nullable>
     <RootNamespace>ReportMaker</RootNamespace>
     <AssemblyName>ReportMaker</AssemblyName>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
@@ -15,7 +15,7 @@
 	<ApplicationManifest>app.manifest</ApplicationManifest>
 	<!-- 👇 在这里配置版本号 -->
     <!--AssemblyVersion>1.0.0.0</AssemblyVersion--><!-- 程序集版本：CLR 加载时使用，应精确 -->
-    <FileVersion>1.2.3.0</FileVersion><!-- 文件版本：Windows 文件属性中显示 -->
+    <FileVersion>1.2.4.0</FileVersion><!-- 文件版本：Windows 文件属性中显示 -->
     <!--Version>1.0.0</Version--><!-- 包版本：用于 NuGet，可省略最后一位 -->
   </PropertyGroup>
   <ItemGroup>
@@ -45,7 +45,7 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="6.0.0" />
     <PackageReference Include="Microsoft.Extensions.Options" Version="6.0.0" />    
     <PackageReference Include="System.Management" Version="6.0.0" />
-    <PackageReference Include="System.Text.Encoding.CodePages" Version="10.0.10" />
+    <PackageReference Include="System.Text.Encoding.CodePages" Version="6.0.0" />
   </ItemGroup>
 
   <ItemGroup>

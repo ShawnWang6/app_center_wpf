@@ -111,7 +111,7 @@ namespace CtrlCenter.ViewModel
                     _appSetting.WindowWidth = value;
                 }
             }
-        }
+        }        
 
         public double WindowHeight
         {
@@ -348,6 +348,7 @@ namespace CtrlCenter.ViewModel
         void RefreshSwitchRptFiles()
         {
             RptFiles.Clear();
+            var isAlternateSwitchGroup = false;
             foreach (var group in _rptFileManager.SwitchFiles
                 .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase))
             {
@@ -361,8 +362,9 @@ namespace CtrlCenter.ViewModel
                 {
                     var file = files[i];
                     bool merged = _latestMergedRpts.ContainsKey(GetMergedRptCacheKey(file));
-                    RptFiles.Add(new RptFileViewModel(file, merged, i == 0));
+                    RptFiles.Add(new RptFileViewModel(file, merged, i == 0, isAlternateSwitchGroup));
                 }
+                isAlternateSwitchGroup = !isAlternateSwitchGroup;
             }
             OnPropertyChanged(nameof(CanMergeRpt));
             OnPropertyChanged(nameof(CanPreviewMergedRpt));
@@ -1274,7 +1276,13 @@ namespace CtrlCenter.ViewModel
 
         public bool CanExecute(object parameter) => _canExecute?.Invoke((T)parameter) ?? true;
         public void Execute(object parameter) => _execute((T)parameter);
-        public event EventHandler CanExecuteChanged;
+
+        public event EventHandler CanExecuteChanged
+        {
+            add => CommandManager.RequerySuggested += value;
+            remove => CommandManager.RequerySuggested -= value;
+        }
+        
     }
     public class LogEntry
     {

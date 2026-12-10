@@ -18,11 +18,12 @@ namespace CtrlCenter.ViewModel
         private bool  _merged;
 
         // 构造函数：传入 Model 实例
-        public RptFileViewModel(RptFile model, bool merged, bool isGroupFirstRow)
+        public RptFileViewModel(RptFile model, bool merged, bool isGroupFirstRow, bool isAlternateSwitchGroup)
         {
             _model = model ?? new RptFile();
             _merged = merged;
             IsGroupFirstRow = isGroupFirstRow;
+            IsAlternateSwitchGroup = isAlternateSwitchGroup;
         }
         // 可以访问原始 Model（如果需要）
         public RptFile Model => _model;
@@ -40,6 +41,7 @@ namespace CtrlCenter.ViewModel
 
         public string SwitchNoDisplay => IsGroupFirstRow ? SwitchNo : string.Empty;
         public bool IsGroupFirstRow { get; }
+        public bool IsAlternateSwitchGroup { get; }
 
         public string FileName
         {
